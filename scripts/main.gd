@@ -1,0 +1,254 @@
+extends Node2D
+## Hauptszene: steuert eine Runde (Welle) des Spiels.
+## Ablauf: 60 Sekunden überleben, Zombies abschießen, Münzen sammeln.
+
+const CAR = preload("res://scripts/car.gd")
+const ZOMBIE = preload("res://scripts/zombie.gd")
+const FX = preload("res://scripts/effects.gd")
+const GROUND = preload("res://scripts/ground.gd")
+const HUD = preload("res://scripts/hud.gd")
+
+const ARENA := Rect2(0, 0, 1800, 2600)
+const ROUND_TIME := 60.0
+const MAX_ZOMBIES := 70
+
+enum State { PLAY, WON, LOST }
+
+# Werte, die später in der Garage verbessert werden
+var damage: float = 10.0          # Schaden pro Schuss
+var fire_rate: float = 3.0        # Schüsse pro Sekunde
+var fire_range: float = 560.0     # Reichweite des Turms
+
+var state: int = State.PLAY
+var wave: int = 1
+var money: int = 0
+var earned: int = 0
+var time_left: float = ROUND_TIME
+var spawn_acc: float = 0.0
+var fire_cd: float = 0.0
+
+var ground
+var car
+var hud
+var decals: Node2D
+var actors: Node2D
+var fx_layer: Node2D
+var zombies: Array = []
+var effects: Array = []
+var coins: Array = []
+
+
+func _ready() -> void:
+    randomize()
+    ground = GROUND.new()
+    ground.arena = ARENA
+    add_child(ground)
+    decals = Node2D.new()
+    add_child(decals)
+    actors = Node2D.new()
+    add_child(actors)
+    fx_layer = Node2D.new()
+    add_child(fx_layer)
+
+    car = CAR.new()
+    car.position = ARENA.get_center()
+    actors.add_child(car)
+
+    var cam := Camera2D.new()
+    cam.limit_left = int(ARENA.position.x - 200)
+    cam.limit_top = int(ARENA.position.y - 200)
+    cam.limit_right = int(ARENA.end.x + 200)
+    cam.limit_bottom = int(ARENA.end.y + 200)
+    cam.position_smoothing_enabled = true
+    cam.position_smoothing_speed = 6.0
+    car.add_child(cam)
+    cam.make_current()
+
+    hud = HUD.new()
+    add_child(hud)
+    hud.restart_pressed.connect(_on_restart)
+
+    # Ein paar Zombies gleich zu Beginn
+    for i in 5:
+        _spawn_zombie(0.0)
+
+
+func _process(delta: float) -> void:
+    _tick_effects(delta)
+    if state != State.PLAY:
+        return
+
+    time_left -= delta
+    if time_left <= 0.0:
+        time_left = 0.0
+        _end(true)
+        return
+    var elapsed: float = ROUND_TIME - time_left
+
+    # Steuerung: Daumen-Joystick (oder Pfeiltasten am PC)
+    var stick: Vector2 = hud.joystick.vec
+    var keys: Vector2 = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+    if keys != Vector2.ZERO:
+        stick = keys
+    car.drive(stick, delta)
+    _keep_car_inside()
+
+    # Neue Zombies kommen immer schneller
+    spawn_acc += delta
+    var interval: float = lerpf(1.0, 0.3, elapsed / ROUND_TIME)
+    while spawn_acc >= interval:
+        spawn_acc -= interval
+        if zombies.size() < MAX_ZOMBIES:
+            _spawn_zombie(elapsed)
+
+    _move_zombies(delta)
+    _shoot(delta)
+    _collect_coins(delta)
+
+    if car.armor <= 0.0:
+        _end(false)
+        return
+    hud.set_values(money, wave, time_left, car.armor, car.armor_max)
+
+
+func _keep_car_inside() -> void:
+    var margin := Vector2(70, 70)
+    car.position = car.position.clamp(ARENA.position + margin, ARENA.end - margin)
+    for ob in ground.obstacles:
+        var c: Vector2 = ob[0]
+        var r: float = ob[1] + car.radius * 0.8
+        var d: Vector2 = car.position - c
+        if d.length() < r and d.length() > 0.01:
+            car.position = c + d.normalized() * r
+            car.velocity *= 0.6
+
+
+func _spawn_zombie(elapsed: float) -> void:
+    var z = ZOMBIE.new()
+    var big: bool = elapsed > 20.0 and randf() < 0.12
+    z.setup(big)
+    var pos: Vector2 = car.position + Vector2.from_angle(randf() * TAU) * randf_range(820.0, 1000.0)
+    pos = pos.clamp(ARENA.position + Vector2(40, 40), ARENA.end - Vector2(40, 40))
+    if pos.distance_to(car.position) < 600.0:
+        pos = car.position + (pos - car.position).normalized() * -900.0
+        pos = pos.clamp(ARENA.position + Vector2(40, 40), ARENA.end - Vector2(40, 40))
+    z.position = pos
+    actors.add_child(z)
+    zombies.append(z)
+
+
+func _move_zombies(delta: float) -> void:
+    var car_speed: float = car.velocity.length()
+    for z in zombies.duplicate():
+        # Zombies schubsen sich gegenseitig weg, damit sie nicht übereinander stehen
+        var push := Vector2.ZERO
+        for o in zombies:
+            if o == z:
+                continue
+            var d: Vector2 = z.position - o.position
+            var min_d: float = z.radius + o.radius
+            var dl: float = d.length()
+            if dl < min_d and dl > 0.01:
+                push += d / dl * (min_d - dl) * 5.0
+        z.step(car.position, delta, push)
+
+        var to_car: Vector2 = car.position - z.position
+        var reach: float = z.radius + car.radius
+        var dist: float = to_car.length()
+        if dist < reach:
+            if dist > 0.01:
+                z.position -= to_car / dist * (reach - dist) * 0.5
+            if car_speed > 160.0:
+                # Mit Tempo reinfahren: die Stacheln machen Schaden
+                if z.hit(car_speed * 0.6 * delta):
+                    _kill(z)
+                    continue
+            car.armor -= z.contact_dps * delta
+
+
+func _shoot(delta: float) -> void:
+    fire_cd -= delta
+    var target = _nearest_zombie(fire_range)
+    if target == null:
+        return
+    var aim: float = (target.position - car.turret.global_position).angle() + PI / 2.0
+    car.turret.global_rotation = lerp_angle(car.turret.global_rotation, aim, clampf(14.0 * delta, 0.0, 1.0))
+    if fire_cd <= 0.0:
+        fire_cd = 1.0 / fire_rate
+        var from: Vector2 = car.muzzle_position()
+        var dir: Vector2 = (target.position - from).normalized()
+        var b = FX.new().as_bullet(from, dir)
+        fx_layer.add_child(b)
+        effects.append(b)
+        car.turret.fire()
+
+
+func _nearest_zombie(max_dist: float):
+    var best = null
+    var best_d: float = max_dist
+    for z in zombies:
+        var d: float = z.position.distance_to(car.position)
+        if d < best_d:
+            best_d = d
+            best = z
+    return best
+
+
+func _tick_effects(delta: float) -> void:
+    for e in effects.duplicate():
+        var alive: bool = e.tick(delta)
+        if alive and e.kind == FX.Kind.BULLET:
+            for z in zombies:
+                if e.position.distance_to(z.position) < z.radius + 10.0:
+                    if z.hit(damage):
+                        _kill(z)
+                    alive = false
+                    break
+        if not alive:
+            effects.erase(e)
+            e.queue_free()
+    for c in coins.duplicate():
+        if not c.tick(delta):
+            coins.erase(c)
+            c.queue_free()
+
+
+func _kill(z) -> void:
+    zombies.erase(z)
+    var splat = FX.new().as_splat(z.position, z.big)
+    decals.add_child(splat)
+    effects.append(splat)
+    for i in z.coins:
+        var c = FX.new().as_coin(z.position + Vector2(randf_range(-30, 30), randf_range(-30, 30)), 10)
+        decals.add_child(c)
+        coins.append(c)
+    z.queue_free()
+
+
+func _collect_coins(delta: float) -> void:
+    for c in coins.duplicate():
+        var d: Vector2 = car.position - c.position
+        var dist: float = d.length()
+        if dist < 70.0:
+            money += c.value
+            earned += c.value
+            var t = FX.new().as_text(c.position + Vector2(0, -30), "+%d" % c.value, Color("ffd23f"))
+            fx_layer.add_child(t)
+            effects.append(t)
+            coins.erase(c)
+            c.queue_free()
+        elif dist < 220.0:
+            c.position += d / dist * 650.0 * delta
+
+
+func _end(won: bool) -> void:
+    state = State.WON if won else State.LOST
+    hud.set_values(money, wave, time_left, car.armor, car.armor_max)
+    if not won:
+        car.modulate = Color(0.45, 0.45, 0.45)
+        car.velocity = Vector2.ZERO
+    hud.show_end(won, wave, earned)
+
+
+func _on_restart() -> void:
+    get_tree().reload_current_scene()

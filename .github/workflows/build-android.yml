@@ -1,0 +1,96 @@
+name: Android-APK bauen
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.5.1"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Godot und Export-Vorlagen herunterladen
+        run: |
+          BASE=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          wget -q "$BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          wget -q "$BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q "Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$HOME/godot"
+          chmod +x "$HOME/godot"
+          TPL="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$TPL"
+          unzip -q "Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -d tpl
+          mv tpl/templates/* "$TPL/"
+          rm -rf tpl *.zip *.tpz
+
+      - name: Godot für Android einrichten
+        run: |
+          MAJOR_MINOR=$(echo "$GODOT_VERSION" | cut -d. -f1,2)
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-${MAJOR_MINOR}.tres" <<SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_SDK_ROOT"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$GITHUB_WORKSPACE/android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          SETTINGS
+          cat "$HOME/.config/godot/editor_settings-${MAJOR_MINOR}.tres"
+
+      - name: Projekt importieren und auf Skriptfehler prüfen
+        run: |
+          "$HOME/godot" --headless --path . --import 2>&1 | tee import.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Compile Error" import.log; then
+            echo "::error::Es gibt Fehler in den Skripten (siehe oben)."
+            exit 1
+          fi
+
+      - name: Spiel kurz headless starten (Laufzeitfehler finden)
+        run: |
+          timeout 20 "$HOME/godot" --headless --path . --quit-after 300 2>&1 | tee run.log || true
+          if grep -E "SCRIPT ERROR|Parse Error|Invalid call|Invalid access|Invalid get|Invalid set|Invalid assignment|Invalid operands" run.log; then
+            echo "::error::Das Spiel hat beim Start Fehler gemeldet (siehe oben)."
+            exit 1
+          fi
+
+      - name: APK exportieren
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/android/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          mkdir -p build
+          "$HOME/godot" --headless --path . --export-debug "Android" build/horde-driver.apk 2>&1 | tee export.log
+          test -f build/horde-driver.apk
+          ls -la build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horde-driver-apk
+          path: build/horde-driver.apk
+
+      - name: Als Testversion zum Download bereitstellen
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Testversion ${{ github.run_number }}
+          prerelease: true
+          body: |
+            Testversion zum Ausprobieren auf dem Handy.
+            Auf dem Handy unten auf **horde-driver.apk** tippen, herunterladen und installieren.
+          files: build/horde-driver.apk
