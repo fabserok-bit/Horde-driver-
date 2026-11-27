@@ -1,0 +1,31 @@
+name: Test-Bilder aufnehmen
+
+on:
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.5.1"
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot und Bildschirm-Simulation installieren
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-utils libgl1-mesa-dri > /dev/null
+          wget -q "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q Godot_*.zip && mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$HOME/godot" && rm Godot_*.zip
+          "$HOME/godot" --headless --path . --import > /dev/null 2>&1 || true
+      - name: Spiel 25 Sekunden laufen lassen und Bilder speichern
+        run: |
+          mkdir -p shots
+          xvfb-run -s "-screen 0 1280x1440x24" "$HOME/godot" --path . --rendering-driver opengl3 \
+            --resolution 720x1280 --fixed-fps 20 --write-movie shots/frame.png --quit-after 500 -- --autopilot 2>&1 | tail -30
+          ls shots | head
+          mkdir keep
+          for n in 00000040 00000200 00000350 00000499; do cp "shots/frame${n}.png" keep/ || true; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: keep/

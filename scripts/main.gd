@@ -26,6 +26,7 @@ var earned: int = 0
 var time_left: float = ROUND_TIME
 var spawn_acc: float = 0.0
 var fire_cd: float = 0.0
+var autopilot: bool = "--autopilot" in OS.get_cmdline_user_args()
 
 var ground
 var car
@@ -90,6 +91,9 @@ func _process(delta: float) -> void:
     var keys: Vector2 = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
     if keys != Vector2.ZERO:
         stick = keys
+    if autopilot:
+        # Nur für automatische Test-Bilder: fährt langsam im Kreis
+        stick = Vector2.from_angle(elapsed * 0.6) * 0.8
     car.drive(stick, delta)
     _keep_car_inside()
 
