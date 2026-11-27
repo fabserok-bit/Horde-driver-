@@ -3,6 +3,9 @@ name: Test-Bilder aufnehmen
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 env:
   GODOT_VERSION: "4.5.1"
 
@@ -25,7 +28,11 @@ jobs:
           ls shots | head
           mkdir keep
           for n in 00000040 00000200 00000350 00000499; do cp "shots/frame${n}.png" keep/ || true; done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: screenshots
-          path: keep/
+      - name: Bilder in den Zweig "screenshots" legen
+        run: |
+          cd keep
+          git init -q -b screenshots
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A && git commit -q -m "Test-Bilder ${{ github.run_number }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" screenshots
