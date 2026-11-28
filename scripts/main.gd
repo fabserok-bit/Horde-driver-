@@ -35,6 +35,8 @@ var earned: int = 0
 var round_time: float = ROUND_TIME
 var time_left: float = ROUND_TIME
 var _auto_t: float = 0.0
+var _perf_t: float = 0.0
+var _perf_frames: int = 0
 var spawn_acc: float = 0.0
 var fire_cd: float = 0.0
 var autopilot: bool = "--autopilot" in OS.get_cmdline_user_args()
@@ -114,6 +116,13 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+    if autopilot:
+        _perf_t += delta
+        _perf_frames += 1
+        if _perf_t >= 5.0:
+            print("PERF fps=%.1f objekte=%d zombies=%d" % [_perf_frames / _perf_t, Performance.get_monitor(Performance.OBJECT_NODE_COUNT), zombies.size()])
+            _perf_t = 0.0
+            _perf_frames = 0
     if state == State.PAUSED:
         return
     _tick_effects(delta)

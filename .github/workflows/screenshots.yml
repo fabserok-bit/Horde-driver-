@@ -23,6 +23,9 @@ jobs:
       - name: Menü und Spiel laufen lassen und Bilder speichern
         run: |
           mkdir -p shots/menu shots/game keep
+          echo "=== Leistungstest (ohne Aufnahme, 30 s) ==="
+          timeout 60 xvfb-run -a -s "-screen 0 1280x1440x24" "$HOME/godot" --path . --rendering-driver opengl3 \
+            --resolution 720x1280 --quit-after 1800 res://main.tscn -- --autopilot 2>&1 | grep PERF || true
           mkdir -p shots/garage
           xvfb-run -a -s "-screen 0 1280x1440x24" "$HOME/godot" --path . --rendering-driver opengl3 \
             --resolution 720x1280 --fixed-fps 20 --write-movie shots/garage/frame.png --quit-after 20 res://garage.tscn -- --autopilot 2>&1 | grep -vE "^\s*$" | tail -15
