@@ -8,6 +8,8 @@ const FX = preload("res://scripts/effects.gd")
 const GROUND = preload("res://scripts/ground.gd")
 const HUD = preload("res://scripts/hud.gd")
 const SAVE = preload("res://scripts/save.gd")
+const UI_ORANGE := Color("f07c22")
+const UI_GREY := Color("6c757e")
 const TRACKS = preload("res://scripts/tracks.gd")
 const POWERUP = preload("res://scripts/powerup.gd")
 
@@ -15,7 +17,7 @@ const ARENA := Rect2(0, 0, 4400, 6400)
 const ROUND_TIME := 60.0
 const MAX_ZOMBIES := 70
 
-enum State { PLAY, PAUSED, WON, LOST }
+enum State { PLAY, PAUSED, CHOICE, OVER }
 
 # Werte, die später in der Garage verbessert werden
 var damage: float = 10.0          # Schaden pro Schuss
@@ -23,10 +25,15 @@ var fire_rate: float = 3.0        # Schüsse pro Sekunde
 var fire_range: float = 560.0     # Reichweite des Turms
 
 var state: int = State.PLAY
+var risk: bool = false            # läuft gerade die Risiko-Runde?
+var secured: int = 0              # Münzen vor dem Risiko
+var difficulty: float = 1.0       # Risiko-Runde: schwerer
 var wave: int = 1
 var money: int = 0
 var earned: int = 0
+var round_time: float = ROUND_TIME
 var time_left: float = ROUND_TIME
+var _auto_t: float = 0.0
 var spawn_acc: float = 0.0
 var fire_cd: float = 0.0
 var autopilot: bool = "--autopilot" in OS.get_cmdline_user_args()
@@ -80,12 +87,13 @@ func _ready() -> void:
 
     hud = HUD.new()
     add_child(hud)
-    hud.restart_pressed.connect(_on_restart)
     hud.menu_pressed.connect(_on_menu)
     hud.pause_pressed.connect(_set_paused.bind(true))
     hud.resume_pressed.connect(_set_paused.bind(false))
 
     if autopilot:
+        round_time = 15.0
+        time_left = round_time
         # Nur für Test-Bilder: zwei Power-ups direkt einsammeln, eins liegt herum
         for k in ["turbo", "rapid"]:
             _drop_powerup(car.position)
@@ -101,6 +109,11 @@ func _process(delta: float) -> void:
     if state == State.PAUSED:
         return
     _tick_effects(delta)
+    if autopilot and state == State.CHOICE:
+        # Nur für Test-Bilder: nach kurzer Zeit automatisch das Risiko wählen
+        _auto_t += delta
+        if _auto_t > 1.5:
+            _start_risk()
     if state != State.PLAY:
         return
 
@@ -109,7 +122,9 @@ func _process(delta: float) -> void:
         time_left = 0.0
         _end(true)
         return
-    var elapsed: float = ROUND_TIME - time_left
+    var elapsed: float = round_time - time_left
+    if risk:
+        elapsed = round_time   # Risiko-Runde: gleich volle Stärke
 
     # Steuerung: Daumen-Joystick (oder Pfeiltasten am PC)
     var stick: Vector2 = hud.joystick.vec
@@ -129,7 +144,7 @@ func _process(delta: float) -> void:
 
     # Neue Zombies kommen immer schneller
     spawn_acc += delta
-    var interval: float = lerpf(1.0, 0.3, elapsed / ROUND_TIME)
+    var interval: float = lerpf(1.0, 0.3, elapsed / round_time) / difficulty
     while spawn_acc >= interval:
         spawn_acc -= interval
         if zombies.size() < MAX_ZOMBIES:
@@ -183,8 +198,11 @@ func _update_props(delta: float) -> void:
 
 func _spawn_zombie(elapsed: float) -> void:
     var z = ZOMBIE.new()
-    var big: bool = elapsed > 12.0 and randf() < 0.15
+    var big: bool = (risk or elapsed > 12.0) and randf() < (0.25 if risk else 0.15)
     z.setup(big)
+    if risk:
+        z.speed *= 1.25
+        z.contact_dps *= 1.3
     var pos: Vector2 = car.position + Vector2.from_angle(randf() * TAU) * randf_range(820.0, 1000.0)
     pos = pos.clamp(ARENA.position + Vector2(40, 40), ARENA.end - Vector2(40, 40))
     if pos.distance_to(car.position) < 600.0:
@@ -348,13 +366,64 @@ func _collect_coins(delta: float) -> void:
 
 
 func _end(won: bool) -> void:
-    state = State.WON if won else State.LOST
     hud.set_values(money, wave, time_left, car.armor, car.armor_max)
+    car.velocity = Vector2.ZERO
     if not won:
         car.modulate = Color(0.45, 0.45, 0.45)
-        car.velocity = Vector2.ZERO
-    var new_best: bool = SAVE.record_round(earned, wave if won else wave - 1)
-    hud.show_end(won, wave, earned, new_best)
+
+    if won and not risk:
+        # Welle geschafft: kassieren oder alles riskieren?
+        state = State.CHOICE
+        hud.show_dialog("WELLE GESCHAFFT!",
+            "Du hast %s Münzen.\nNoch 60 Sekunden überleben (schwerer!) und alles VERDREIFACHEN? Wenn dein Auto zerstört wird, ist alles weg." % HUD.fmt(earned),
+            [["RISIKO: ×3 = %s" % HUD.fmt(earned * 3), Color("d63a2a"), _start_risk],
+             ["KASSIEREN: %s" % HUD.fmt(earned), Color("3fbf4f"), _cash_out.bind(earned, "GELD KASSIERT!")]])
+        return
+
+    state = State.OVER
+    if won and risk:
+        _cash_out(earned * 3, "VERDREIFACHT!")
+    elif risk:
+        hud.show_dialog("ALLES VERLOREN!",
+            "Dein Auto wurde in der Risiko-Runde zerstört.\nSchau ein Video und hol dir deine %s Münzen zurück." % HUD.fmt(secured),
+            [["VIDEO: %s ZURÜCK" % HUD.fmt(secured), Color("7c5cff"), _watch_ad_refund],
+             ["NOCHMAL (OHNE MÜNZEN)", UI_ORANGE, _on_restart],
+             ["HAUPTMENÜ", UI_GREY, _on_menu]])
+        SAVE.record_round(0, 1)
+    else:
+        _cash_out(earned, "AUTO ZERSTÖRT!")
+
+
+func _start_risk() -> void:
+    secured = earned
+    risk = true
+    difficulty = 1.6
+    wave = 2
+    hud.wave_title = "RISIKO ×3"
+    time_left = round_time
+    spawn_acc = 0.0
+    state = State.PLAY
+    hud.hide_dialog()
+    var t = FX.new().as_text(car.position + Vector2(0, -120), "RISIKO!", Color("ff5a3a"))
+    t.life = 1.6
+    fx_layer.add_child(t)
+    effects.append(t)
+
+
+## Münzen gutschreiben und das Ergebnis zeigen.
+func _cash_out(amount: int, title: String) -> void:
+    state = State.OVER
+    SAVE.add_coins(amount)
+    var new_best: bool = SAVE.record_round(amount, wave)
+    var text := "+%s Münzen\nDu hast jetzt %s Münzen." % [HUD.fmt(amount), HUD.fmt(SAVE.total_coins())]
+    if new_best:
+        text += "\nNEUER BESTWERT!"
+    hud.show_dialog(title, text, [["NOCHMAL", UI_ORANGE, _on_restart], ["HAUPTMENÜ", UI_GREY, _on_menu]])
+
+
+func _watch_ad_refund() -> void:
+    hud.hide_dialog()
+    hud.play_rewarded_ad(_cash_out.bind(secured, "MÜNZEN ZURÜCK!"))
 
 
 func _set_paused(on: bool) -> void:
@@ -373,6 +442,8 @@ func _notification(what: int) -> void:
             _set_paused(true)
         elif state == State.PAUSED:
             _set_paused(false)
+        elif state == State.CHOICE:
+            _cash_out(earned, "GELD KASSIERT!")
         else:
             _on_menu()
     elif what == NOTIFICATION_APPLICATION_PAUSED:

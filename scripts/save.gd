@@ -30,3 +30,14 @@ static func record_round(coins: int, wave_reached: int) -> bool:
     cfg.set_value("stats", "rounds", int(cfg.get_value("stats", "rounds", 0)) + 1)
     cfg.save(PATH)
     return is_new
+
+
+static func total_coins() -> int:
+    return int(_cfg().get_value("bank", "coins", 0))
+
+
+## Münzen auf das Konto legen (für die Garage).
+static func add_coins(amount: int) -> void:
+    var cfg := _cfg()
+    cfg.set_value("bank", "coins", int(cfg.get_value("bank", "coins", 0)) + amount)
+    cfg.save(PATH)

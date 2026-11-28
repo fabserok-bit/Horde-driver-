@@ -7,7 +7,6 @@ const UI = preload("res://scripts/ui.gd")
 const JOYSTICK = preload("res://scripts/joystick.gd")
 const POWERUP = preload("res://scripts/powerup.gd")
 
-signal restart_pressed
 signal menu_pressed
 signal pause_pressed
 signal resume_pressed
@@ -23,6 +22,10 @@ var _pause_box: Panel
 var _end_box: Panel
 var _end_title: Label
 var _end_text: Label
+var _buttons: Control
+var _ad_box: Panel
+var _ad_label: Label
+var wave_title: String = ""
 var _boost_view: Control
 var _boosts: Dictionary = {}
 
@@ -97,21 +100,29 @@ func _ready() -> void:
     var menu1 := UI.button(_pause_box, "HAUPTMENÜ", Rect2(70, 270, 360, 100), Color("6c757e"), 40)
     menu1.pressed.connect(func(): menu_pressed.emit())
 
-    # Ende-Fenster
-    _end_box = UI.panel(root, Rect2(60, 380, 600, 560), 36)
+    # Dialog-Fenster (Rundenende, Risiko-Wahl, Ergebnis)
+    _end_box = UI.panel(root, Rect2(40, 330, 640, 700), 36)
     _end_box.visible = false
-    _end_title = UI.label(_end_box, "", 54, Color("ffd23f"), Rect2(0, 36, 600, 80))
-    _end_text = UI.label(_end_box, "", 34, Color.WHITE, Rect2(30, 120, 540, 170))
+    _end_title = UI.label(_end_box, "", 52, Color("ffd23f"), Rect2(0, 30, 640, 80))
+    _end_text = UI.label(_end_box, "", 30, Color.WHITE, Rect2(30, 110, 580, 230))
     _end_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    var again := UI.button(_end_box, "NOCHMAL", Rect2(100, 310, 400, 100), UI.ORANGE)
-    again.pressed.connect(func(): restart_pressed.emit())
-    var menu2 := UI.button(_end_box, "HAUPTMENÜ", Rect2(100, 432, 400, 90), Color("6c757e"), 40)
-    menu2.pressed.connect(func(): menu_pressed.emit())
+    _buttons = Control.new()
+    _buttons.position = Vector2(0, 350)
+    _buttons.size = Vector2(640, 340)
+    _end_box.add_child(_buttons)
+
+    # Platzhalter für Werbevideos (echte Werbung kommt später)
+    _ad_box = UI.panel(root, Rect2(0, 0, 720, 1280), 0)
+    _ad_box.visible = false
+    _ad_box.mouse_filter = Control.MOUSE_FILTER_STOP
+    UI.label(_ad_box, "WERBUNG", 64, Color("ffd23f"), Rect2(0, 480, 720, 90))
+    _ad_label = UI.label(_ad_box, "", 34, Color.WHITE, Rect2(40, 580, 640, 200))
+    _ad_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
 func set_values(money: int, wave: int, time_left: float, armor: float, armor_max: float) -> void:
     _coin_label.text = fmt(money)
-    _wave_label.text = "WELLE %d" % wave
+    _wave_label.text = wave_title if wave_title != "" else "WELLE %d" % wave
     var secs: int = int(ceil(time_left))
     _time_label.text = "%d:%02d" % [int(secs / 60.0), secs % 60]
     _armor_bar.max_value = armor_max
@@ -154,18 +165,41 @@ func show_pause(on: bool) -> void:
     joystick.queue_redraw()
 
 
-func show_end(won: bool, wave: int, earned: int, new_best: bool) -> void:
+## Zeigt ein Fenster mit Titel, Text und Knöpfen.
+## buttons: Liste aus [Text, Farbe, Callable]
+func show_dialog(title: String, text: String, buttons: Array) -> void:
     joystick.release()
     joystick.enabled = false
     joystick.queue_redraw()
     _end_box.visible = true
-    var extra := "\nNEUER BESTWERT!" if new_best else ""
-    if won:
-        _end_title.text = "WELLE %d GESCHAFFT!" % wave
-        _end_text.text = "Du hast %s Münzen eingesammelt.%s" % [fmt(earned), extra]
-    else:
-        _end_title.text = "AUTO ZERSTÖRT!"
-        _end_text.text = "Du hast %s Münzen eingesammelt.%s" % [fmt(earned), extra]
+    _end_title.text = title
+    _end_text.text = text
+    for c in _buttons.get_children():
+        c.queue_free()
+    var y: float = 0.0
+    for i in buttons.size():
+        var spec: Array = buttons[i]
+        var h: float = 110.0 if i == 0 else 90.0
+        var btn := UI.button(_buttons, spec[0], Rect2(60, y, 520, h), spec[1], 40 if i == 0 else 34)
+        btn.pressed.connect(spec[2])
+        y += h + 18.0
+
+
+func hide_dialog() -> void:
+    _end_box.visible = false
+    joystick.enabled = true
+    joystick.queue_redraw()
+
+
+## Platzhalter: zeigt 3 Sekunden lang "Werbung" und ruft dann on_done auf.
+## Hier wird in Woche 4 das echte Werbevideo (AdMob) eingebaut.
+func play_rewarded_ad(on_done: Callable) -> void:
+    _ad_box.visible = true
+    for i in range(3, 0, -1):
+        _ad_label.text = "Hier läuft später ein Werbevideo.\nNoch %d Sekunden ..." % i
+        await get_tree().create_timer(1.0).timeout
+    _ad_box.visible = false
+    on_done.call()
 
 
 static func fmt(n: int) -> String:

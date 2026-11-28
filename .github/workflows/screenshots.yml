@@ -28,7 +28,7 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x1440x24" "$HOME/godot" --path . --rendering-driver opengl3 \
             --resolution 720x1280 --fixed-fps 20 --write-movie shots/game/frame.png --quit-after 600 res://main.tscn -- --autopilot 2>&1 | grep -vE "^\s*$" | tail -15
           cp shots/menu/frame00000059.png keep/menu.png
-          for n in 00000100 00000250 00000400 00000599; do cp "shots/game/frame${n}.png" "keep/spiel-${n}.png"; done
+          for n in 00000100 00000318 00000450 00000599; do cp "shots/game/frame${n}.png" "keep/spiel-${n}.png"; done
           ls keep
       - name: Bilder in den Zweig "screenshots" legen
         run: |
