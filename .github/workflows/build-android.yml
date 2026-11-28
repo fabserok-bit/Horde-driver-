@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -63,6 +63,7 @@ jobs:
       - name: Spiel kurz headless starten (Laufzeitfehler finden)
         run: |
           timeout 20 "$HOME/godot" --headless --path . --quit-after 300 2>&1 | tee run.log || true
+          timeout 30 "$HOME/godot" --headless --path . --quit-after 600 res://main.tscn -- --autopilot 2>&1 | tee -a run.log || true
           if grep -E "SCRIPT ERROR|Parse Error|Invalid call|Invalid access|Invalid get|Invalid set|Invalid assignment|Invalid operands" run.log; then
             echo "::error::Das Spiel hat beim Start Fehler gemeldet (siehe oben)."
             exit 1

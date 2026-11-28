@@ -1,12 +1,16 @@
 extends Node2D
 ## Der Wüstenboden mit Deko. Wird einmal gezeichnet.
-## obstacles: Hindernisse, an denen das Auto abprallt (Position und Radius).
+## obstacles: feste Hindernisse (Autowracks), an denen das Auto abprallt.
+## Kleine Gegenstände (Fässer, Reifen, Kakteen, Knochen) sind eigene Objekte
+## (prop.gd), die man umfahren kann. spawn_props() legt sie an.
 
 const P = preload("res://scripts/paint.gd")
+const PROP = preload("res://scripts/prop.gd")
 
 var arena: Rect2 = Rect2(0, 0, 1800, 2600)
 var obstacles: Array = []
-var _props: Array = []
+var _props: Array = []        # fest gezeichnet (Wracks)
+var loose_props: Array = []   # umfahrbar
 
 
 func _ready() -> void:
@@ -15,23 +19,30 @@ func _ready() -> void:
     rng.seed = 4711
     var safe_center: Vector2 = arena.get_center()
     var kinds := ["barrel", "barrels", "tire", "cactus", "wreck", "bone", "bone", "cactus"]
-    for i in 34:
+    for i in 46:
         var p := Vector2(rng.randf_range(arena.position.x + 120, arena.end.x - 120),
             rng.randf_range(arena.position.y + 120, arena.end.y - 120))
         if p.distance_to(safe_center) < 260:
             continue
         var k: String = kinds[rng.randi() % kinds.size()]
         var ang: float = rng.randf() * TAU
-        _props.append([k, p, ang])
-        match k:
-            "barrel", "tire":
-                obstacles.append([p, 26.0])
-            "barrels":
-                obstacles.append([p + Vector2(10, 8), 46.0])
-            "cactus":
-                obstacles.append([p, 36.0])
-            "wreck":
-                obstacles.append([p, 70.0])
+        if k == "wreck":
+            _props.append([k, p, ang])
+            obstacles.append([p, 70.0])
+        else:
+            loose_props.append([k, p, ang])
+
+
+## Legt die umfahrbaren Gegenstände als eigene Objekte unter parent an.
+func spawn_props(parent: Node) -> Array:
+    var list: Array = []
+    for lp in loose_props:
+        var pr = PROP.new()
+        pr.setup(lp[0], lp[2])
+        pr.position = lp[1]
+        parent.add_child(pr)
+        list.append(pr)
+    return list
 
 
 func _draw() -> void:
@@ -68,21 +79,8 @@ func _draw() -> void:
         var k: String = prop[0]
         var p: Vector2 = prop[1]
         var ang: float = prop[2]
-        match k:
-            "barrel":
-                P.barrel(self, p, 1.8)
-            "barrels":
-                P.barrel(self, p, 1.8)
-                P.barrel(self, p + Vector2(44, 30), 1.6)
-            "tire":
-                P.tire(self, p, 1.8)
-                P.tire(self, p + Vector2(28, 34), 1.5)
-            "cactus":
-                P.cactus(self, p, 1.8)
-            "wreck":
-                P.wreck(self, p, ang)
-            "bone":
-                P.bone(self, p, ang)
+        if k == "wreck":
+            P.wreck(self, p, ang)
     # Felsen als Rand der Arena
     var step := 64.0
     var x := arena.position.x

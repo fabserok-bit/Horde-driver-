@@ -7,12 +7,13 @@ const ZOMBIE = preload("res://scripts/zombie.gd")
 const FX = preload("res://scripts/effects.gd")
 const GROUND = preload("res://scripts/ground.gd")
 const HUD = preload("res://scripts/hud.gd")
+const SAVE = preload("res://scripts/save.gd")
 
 const ARENA := Rect2(0, 0, 1800, 2600)
 const ROUND_TIME := 60.0
 const MAX_ZOMBIES := 70
 
-enum State { PLAY, WON, LOST }
+enum State { PLAY, PAUSED, WON, LOST }
 
 # Werte, die später in der Garage verbessert werden
 var damage: float = 10.0          # Schaden pro Schuss
@@ -37,6 +38,7 @@ var fx_layer: Node2D
 var zombies: Array = []
 var effects: Array = []
 var coins: Array = []
+var props: Array = []
 
 
 func _ready() -> void:
@@ -50,6 +52,7 @@ func _ready() -> void:
     add_child(actors)
     fx_layer = Node2D.new()
     add_child(fx_layer)
+    props = ground.spawn_props(decals)
 
     car = CAR.new()
     car.position = ARENA.get_center()
@@ -68,6 +71,9 @@ func _ready() -> void:
     hud = HUD.new()
     add_child(hud)
     hud.restart_pressed.connect(_on_restart)
+    hud.menu_pressed.connect(_on_menu)
+    hud.pause_pressed.connect(_set_paused.bind(true))
+    hud.resume_pressed.connect(_set_paused.bind(false))
 
     # Ein paar Zombies gleich zu Beginn
     for i in 5:
@@ -75,6 +81,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+    if state == State.PAUSED:
+        return
     _tick_effects(delta)
     if state != State.PLAY:
         return
@@ -105,6 +113,7 @@ func _process(delta: float) -> void:
         if zombies.size() < MAX_ZOMBIES:
             _spawn_zombie(elapsed)
 
+    _update_props(delta)
     _move_zombies(delta)
     _shoot(delta)
     _collect_coins(delta)
@@ -125,6 +134,28 @@ func _keep_car_inside() -> void:
         if d.length() < r and d.length() > 0.01:
             car.position = c + d.normalized() * r
             car.velocity *= 0.6
+
+
+func _update_props(delta: float) -> void:
+    var bounds := ARENA.grow(-50.0)
+    for pr in props:
+        pr.tick(delta, bounds)
+        # Auto fährt gegen den Gegenstand
+        var d: Vector2 = pr.position - car.position
+        var reach: float = pr.radius + car.radius * 0.75
+        var dist: float = d.length()
+        if dist < reach:
+            var away: Vector2 = d / dist if dist > 0.01 else Vector2.UP.rotated(car.rotation)
+            pr.position = car.position + away * reach
+            if pr.cooldown <= 0.0 and car.velocity.length() > 40.0:
+                car.bump(pr.knock(car.velocity, away))
+        # Fliegende Gegenstände treffen Zombies
+        if pr.is_flying():
+            for z in zombies.duplicate():
+                if pr.position.distance_to(z.position) < pr.radius + z.radius:
+                    if z.hit(35.0):
+                        _kill(z)
+                    pr.vel *= 0.6
 
 
 func _spawn_zombie(elapsed: float) -> void:
@@ -166,6 +197,7 @@ func _move_zombies(delta: float) -> void:
                 # Mit Tempo reinfahren: die Stacheln machen Schaden
                 if z.hit(car_speed * 0.6 * delta):
                     _kill(z)
+                    car.add_blood(0.1 if z.big else 0.06)
                     continue
             car.armor -= z.contact_dps * delta
 
@@ -251,8 +283,35 @@ func _end(won: bool) -> void:
     if not won:
         car.modulate = Color(0.45, 0.45, 0.45)
         car.velocity = Vector2.ZERO
-    hud.show_end(won, wave, earned)
+    var new_best: bool = SAVE.record_round(earned, wave if won else wave - 1)
+    hud.show_end(won, wave, earned, new_best)
+
+
+func _set_paused(on: bool) -> void:
+    if on and state == State.PLAY:
+        state = State.PAUSED
+        hud.show_pause(true)
+    elif not on and state == State.PAUSED:
+        state = State.PLAY
+        hud.show_pause(false)
+
+
+func _notification(what: int) -> void:
+    # Zurück-Taste am Handy oder App im Hintergrund: Pause
+    if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+        if state == State.PLAY:
+            _set_paused(true)
+        elif state == State.PAUSED:
+            _set_paused(false)
+        else:
+            _on_menu()
+    elif what == NOTIFICATION_APPLICATION_PAUSED:
+        _set_paused(true)
 
 
 func _on_restart() -> void:
     get_tree().reload_current_scene()
+
+
+func _on_menu() -> void:
+    get_tree().change_scene_to_file("res://menu.tscn")

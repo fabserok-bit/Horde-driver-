@@ -20,14 +20,16 @@ jobs:
           wget -q "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
           unzip -q Godot_*.zip && mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$HOME/godot" && rm Godot_*.zip
           "$HOME/godot" --headless --path . --import > /dev/null 2>&1 || true
-      - name: Spiel 25 Sekunden laufen lassen und Bilder speichern
+      - name: Menü und Spiel laufen lassen und Bilder speichern
         run: |
-          mkdir -p shots
-          xvfb-run -s "-screen 0 1280x1440x24" "$HOME/godot" --path . --rendering-driver opengl3 \
-            --resolution 720x1280 --fixed-fps 20 --write-movie shots/frame.png --quit-after 500 -- --autopilot 2>&1 | tail -30
-          ls shots | head
-          mkdir keep
-          for n in 00000040 00000200 00000350 00000499; do cp "shots/frame${n}.png" keep/ || true; done
+          mkdir -p shots/menu shots/game keep
+          xvfb-run -a -s "-screen 0 1280x1440x24" "$HOME/godot" --path . --rendering-driver opengl3 \
+            --resolution 720x1280 --fixed-fps 20 --write-movie shots/menu/frame.png --quit-after 60 2>&1 | grep -vE "^\s*$" | tail -15
+          xvfb-run -a -s "-screen 0 1280x1440x24" "$HOME/godot" --path . --rendering-driver opengl3 \
+            --resolution 720x1280 --fixed-fps 20 --write-movie shots/game/frame.png --quit-after 600 res://main.tscn -- --autopilot 2>&1 | grep -vE "^\s*$" | tail -15
+          cp shots/menu/frame00000059.png keep/menu.png
+          for n in 00000100 00000250 00000400 00000599; do cp "shots/game/frame${n}.png" "keep/spiel-${n}.png"; done
+          ls keep
       - name: Bilder in den Zweig "screenshots" legen
         run: |
           cd keep

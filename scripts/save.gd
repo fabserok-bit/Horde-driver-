@@ -1,0 +1,32 @@
+extends RefCounted
+## Speichert Bestwerte auf dem Handy (bleibt nach dem Schließen erhalten).
+
+const PATH := "user://save.cfg"
+
+
+static func _cfg() -> ConfigFile:
+    var cfg := ConfigFile.new()
+    cfg.load(PATH)
+    return cfg
+
+
+static func best_coins() -> int:
+    return int(_cfg().get_value("stats", "best_coins", 0))
+
+
+static func best_wave() -> int:
+    return int(_cfg().get_value("stats", "best_wave", 0))
+
+
+## Nach jeder Runde aufrufen. Gibt true zurück, wenn es ein neuer Bestwert ist.
+static func record_round(coins: int, wave_reached: int) -> bool:
+    var cfg := _cfg()
+    var best: int = int(cfg.get_value("stats", "best_coins", 0))
+    var is_new: bool = coins > best
+    if is_new:
+        cfg.set_value("stats", "best_coins", coins)
+    if wave_reached > int(cfg.get_value("stats", "best_wave", 0)):
+        cfg.set_value("stats", "best_wave", wave_reached)
+    cfg.set_value("stats", "rounds", int(cfg.get_value("stats", "rounds", 0)) + 1)
+    cfg.save(PATH)
+    return is_new

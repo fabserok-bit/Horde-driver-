@@ -3,6 +3,7 @@ extends Control
 ## vec ist die Richtung (Länge 0 bis 1).
 
 const RADIUS := 110.0
+const TOP_DEAD_ZONE := 260.0   # oben sind Anzeigen und der Pause-Knopf
 
 var vec: Vector2 = Vector2.ZERO
 var enabled: bool = true
@@ -16,7 +17,7 @@ func _input(event: InputEvent) -> void:
         return
     if event is InputEventScreenTouch:
         var e := event as InputEventScreenTouch
-        if e.pressed and _touch_id == -1:
+        if e.pressed and _touch_id == -1 and e.position.y > TOP_DEAD_ZONE:
             _touch_id = e.index
             _origin = e.position
             _knob = e.position

@@ -94,9 +94,10 @@ func _draw() -> void:
             var bob: float = sin(t * 5.0) * 4.0
             P.coin(self, Vector2(0, bob), 1.7)
         Kind.SPLAT:
-            P.poly(self, shape, Color("a6e05a"), Color("3d6b1d"), 2.5)
-            P.circle(self, Vector2(22, -18), 4, Color("a6e05a"))
-            P.circle(self, Vector2(-23, 14), 3, Color("a6e05a"))
+            P.poly(self, shape, Color("a31d1d"), Color("5a0c0c"), 2.5)
+            P.circle(self, Vector2(-4, -4), 6, Color("c93a3a"))
+            P.circle(self, Vector2(22, -18), 4, Color("a31d1d"))
+            P.circle(self, Vector2(-23, 14), 3, Color("a31d1d"))
         Kind.TEXT:
             var font: Font = ThemeDB.fallback_font
             draw_string_outline(font, Vector2(-60, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 120, 34, 10, Color("3a2a1a"))
