@@ -183,6 +183,9 @@ func show_dialog(title: String, text: String, buttons: Array) -> void:
         var btn := UI.button(_buttons, spec[0], Rect2(60, y, 520, h), spec[1], 40 if i == 0 else 34)
         btn.pressed.connect(spec[2])
         y += h + 18.0
+    # Fenster an die Anzahl der Knöpfe anpassen und mittig setzen
+    _end_box.size.y = 350.0 + y + 12.0
+    _end_box.position.y = (1280.0 - _end_box.size.y) * 0.5 + 40.0
 
 
 func hide_dialog() -> void:
