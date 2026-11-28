@@ -1,15 +1,18 @@
 extends Node2D
-## Reifenspuren hinter dem Auto. Sie bleiben liegen, wo sie entstanden sind,
-## und werden gelöscht, sobald sie außerhalb des Bildschirms liegen.
+## Reifenspuren hinter dem Auto. Sie bleiben liegen und werden gelöscht,
+## sobald sie außerhalb des Bildschirms liegen.
+## Die Spuren sind in kleine Stücke aufgeteilt: Nur das neueste Stück wird
+## beim Fahren neu gezeichnet, alte Stücke bleiben unverändert. Das spart Leistung.
 
-const STEP := 12.0                   # alle 12 Pixel ein neues Spurstück
+const STEP := 14.0                       # alle 14 Pixel ein neuer Spurpunkt
+const POINTS_PER_CHUNK := 24
 const WIDTH := 16.0
 const COLOR := Color(0.74, 0.56, 0.32)   # etwas dunkler als der Sand
-const KEEP_DIST := Vector2(560, 840)     # halbe Bildschirmgröße plus Rand
+const VIEW_HALF := Vector2(520, 800)     # halbe Bildschirmgröße plus Rand
 
-var _segs: Array = []                # je Eintrag: [von, bis] für ein Rad
-var _last_l := Vector2.INF
-var _last_r := Vector2.INF
+var _chunks: Array = []                  # je Eintrag: [Node2D, links, rechts, Bereich]
+var _current: Array = []
+var _last := Vector2.INF
 
 
 func _ready() -> void:
@@ -18,33 +21,47 @@ func _ready() -> void:
 
 ## Mit der Position der beiden Hinterräder aufrufen.
 func add(left: Vector2, right: Vector2) -> void:
-    if _last_l == Vector2.INF or left.distance_to(_last_l) > STEP * 6.0:
-        _last_l = left
-        _last_r = right
+    var mid: Vector2 = (left + right) * 0.5
+    if _last != Vector2.INF and mid.distance_to(_last) < STEP:
         return
-    if left.distance_to(_last_l) < STEP and right.distance_to(_last_r) < STEP:
-        return
-    _segs.append([_last_l, left])
-    _segs.append([_last_r, right])
-    _last_l = left
-    _last_r = right
-    queue_redraw()
+    var jump: bool = _last == Vector2.INF or mid.distance_to(_last) > STEP * 6.0
+    _last = mid
+    if jump or _current.is_empty() or _current[1].size() >= POINTS_PER_CHUNK:
+        var prev: Array = _current
+        _current = _new_chunk()
+        # an das vorige Stück anschließen, damit keine Lücke entsteht
+        if not jump and not prev.is_empty():
+            _current[1].append(prev[1][-1])
+            _current[2].append(prev[2][-1])
+    _current[1].append(left)
+    _current[2].append(right)
+    _current[3] = _current[3].expand(left).expand(right)
+    _current[0].queue_redraw()
 
 
-## Spuren löschen, die nicht mehr zu sehen sind.
+func _new_chunk() -> Array:
+    var node := Node2D.new()
+    add_child(node)
+    var chunk: Array = [node, [], [], Rect2(_last, Vector2.ZERO)]
+    node.draw.connect(_draw_chunk.bind(chunk))
+    _chunks.append(chunk)
+    return chunk
+
+
+## Stücke löschen, die nicht mehr zu sehen sind.
 func prune(view_center: Vector2) -> void:
-    var keep: Array = []
-    for s in _segs:
-        var d: Vector2 = (s[1] - view_center).abs()
-        if d.x < KEEP_DIST.x and d.y < KEEP_DIST.y:
-            keep.append(s)
-    if keep.size() != _segs.size():
-        _segs = keep
-        queue_redraw()
+    var view := Rect2(view_center - VIEW_HALF, VIEW_HALF * 2.0)
+    for chunk in _chunks.duplicate():
+        if chunk == _current:
+            continue
+        var r: Rect2 = chunk[3]
+        if not view.intersects(r.grow(WIDTH)):
+            chunk[0].queue_free()
+            _chunks.erase(chunk)
 
 
-func _draw() -> void:
-    for s in _segs:
-        draw_line(s[0], s[1], COLOR, WIDTH, false)
-    for s in _segs:
-        draw_circle(s[1], WIDTH * 0.5, COLOR, true, -1.0, true)
+func _draw_chunk(chunk: Array) -> void:
+    var node: Node2D = chunk[0]
+    for pts in [chunk[1], chunk[2]]:
+        if pts.size() >= 2:
+            node.draw_polyline(PackedVector2Array(pts), COLOR, WIDTH)

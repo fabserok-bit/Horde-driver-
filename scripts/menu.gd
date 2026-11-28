@@ -77,7 +77,7 @@ func _build_ui() -> void:
     UI.label(root, txt, 28, Color.WHITE, Rect2(0, 1120, 720, 50), HORIZONTAL_ALIGNMENT_CENTER, 8)
     var bank: String = preload("res://scripts/hud.gd").fmt(SAVE.total_coins())
     UI.label(root, "Deine Münzen: %s" % bank, 36, Color("ffd23f"), Rect2(0, 790, 720, 50), HORIZONTAL_ALIGNMENT_CENTER, 10)
-    UI.label(root, "v0.6", 22, Color(1, 1, 1, 0.7), Rect2(0, 1220, 700, 40), HORIZONTAL_ALIGNMENT_RIGHT, 6)
+    UI.label(root, "v0.6.1", 22, Color(1, 1, 1, 0.7), Rect2(0, 1220, 700, 40), HORIZONTAL_ALIGNMENT_RIGHT, 6)
 
 
 func _spawn_zombie() -> void:
