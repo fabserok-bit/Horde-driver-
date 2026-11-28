@@ -75,7 +75,7 @@ func _build_ui() -> void:
     if best_c > 0 or best_w > 0:
         txt = "Bestwert: %s Münzen  ·  Welle %d" % [preload("res://scripts/hud.gd").fmt(best_c), best_w]
     UI.label(root, txt, 28, Color.WHITE, Rect2(0, 1120, 720, 50), HORIZONTAL_ALIGNMENT_CENTER, 8)
-    UI.label(root, "v0.3", 22, Color(1, 1, 1, 0.7), Rect2(0, 1220, 700, 40), HORIZONTAL_ALIGNMENT_RIGHT, 6)
+    UI.label(root, "v0.4", 22, Color(1, 1, 1, 0.7), Rect2(0, 1220, 700, 40), HORIZONTAL_ALIGNMENT_RIGHT, 6)
 
 
 func _spawn_zombie() -> void:

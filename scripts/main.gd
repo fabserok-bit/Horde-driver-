@@ -9,6 +9,7 @@ const GROUND = preload("res://scripts/ground.gd")
 const HUD = preload("res://scripts/hud.gd")
 const SAVE = preload("res://scripts/save.gd")
 const TRACKS = preload("res://scripts/tracks.gd")
+const POWERUP = preload("res://scripts/powerup.gd")
 
 const ARENA := Rect2(0, 0, 4400, 6400)
 const ROUND_TIME := 60.0
@@ -41,6 +42,10 @@ var effects: Array = []
 var coins: Array = []
 var props: Array = []
 var tracks
+var powerups: Array = []
+var boosts: Dictionary = {}     # aktive Power-ups: Name -> Restzeit
+var base_speed: float = 0.0
+var magnet_range: float = 220.0
 
 
 func _ready() -> void:
@@ -61,6 +66,7 @@ func _ready() -> void:
     car = CAR.new()
     car.position = ARENA.get_center()
     actors.add_child(car)
+    base_speed = car.max_speed
 
     var cam := Camera2D.new()
     cam.limit_left = int(ARENA.position.x - 200)
@@ -79,6 +85,13 @@ func _ready() -> void:
     hud.pause_pressed.connect(_set_paused.bind(true))
     hud.resume_pressed.connect(_set_paused.bind(false))
 
+    if autopilot:
+        # Nur für Test-Bilder: zwei Power-ups direkt einsammeln, eins liegt herum
+        for k in ["turbo", "rapid"]:
+            _drop_powerup(car.position)
+            powerups[-1].kind = k
+        _drop_powerup(car.position + Vector2(-260, -420))
+        powerups[-1].kind = "magnet"
     # Ein paar Zombies gleich zu Beginn
     for i in 5:
         _spawn_zombie(0.0)
@@ -111,6 +124,8 @@ func _process(delta: float) -> void:
     if car.velocity.length() > 30.0:
         var w: Array = car.rear_wheels()
         tracks.add(w[0], w[1])
+    tracks.prune(car.position)
+    _update_boosts(delta)
 
     # Neue Zombies kommen immer schneller
     spawn_acc += delta
@@ -124,6 +139,7 @@ func _process(delta: float) -> void:
     _move_zombies(delta)
     _shoot(delta)
     _collect_coins(delta)
+    _collect_powerups(delta)
 
     if car.armor <= 0.0:
         _end(false)
@@ -167,7 +183,7 @@ func _update_props(delta: float) -> void:
 
 func _spawn_zombie(elapsed: float) -> void:
     var z = ZOMBIE.new()
-    var big: bool = elapsed > 20.0 and randf() < 0.12
+    var big: bool = elapsed > 12.0 and randf() < 0.15
     z.setup(big)
     var pos: Vector2 = car.position + Vector2.from_angle(randf() * TAU) * randf_range(820.0, 1000.0)
     pos = pos.clamp(ARENA.position + Vector2(40, 40), ARENA.end - Vector2(40, 40))
@@ -221,7 +237,7 @@ func _shoot(delta: float) -> void:
     var aim: float = (target.position - car.turret.global_position).angle() + PI / 2.0
     car.turret.global_rotation = lerp_angle(car.turret.global_rotation, aim, clampf(14.0 * delta, 0.0, 1.0))
     if fire_cd <= 0.0:
-        fire_cd = 1.0 / fire_rate
+        fire_cd = 1.0 / (fire_rate * (3.0 if boosts.has("rapid") else 1.0))
         var from: Vector2 = car.muzzle_position()
         var dir: Vector2 = (target.position - from).normalized()
         var b = FX.new().as_bullet(from, dir)
@@ -269,7 +285,50 @@ func _kill(z) -> void:
         var c = FX.new().as_coin(z.position + Vector2(randf_range(-30, 30), randf_range(-30, 30)), 10)
         decals.add_child(c)
         coins.append(c)
+    # Große Zombies lassen oft ein Power-up fallen
+    if z.big and randf() < 0.7:
+        _drop_powerup(z.position)
     z.queue_free()
+
+
+func _drop_powerup(at: Vector2) -> void:
+    var pu = POWERUP.new()
+    var kinds: Array = POWERUP.KINDS.duplicate()
+    if car.armor > car.armor_max * 0.8:
+        kinds.erase("repair")      # Reparatur nur, wenn sie auch hilft
+    pu.kind = kinds[randi() % kinds.size()]
+    pu.position = at
+    decals.add_child(pu)
+    powerups.append(pu)
+
+
+func _collect_powerups(delta: float) -> void:
+    for pu in powerups.duplicate():
+        var alive: bool = pu.tick(delta)
+        if alive and pu.position.distance_to(car.position) < 90.0:
+            var k: String = pu.kind
+            if k == "repair":
+                car.armor = minf(car.armor + car.armor_max * 0.4, car.armor_max)
+            else:
+                boosts[k] = POWERUP.DURATION[k]
+            var t = FX.new().as_text(pu.position + Vector2(0, -50), POWERUP.NAMES[k], POWERUP.COLORS[k].lightened(0.3))
+            t.life = 1.4
+            fx_layer.add_child(t)
+            effects.append(t)
+            alive = false
+        if not alive:
+            powerups.erase(pu)
+            pu.queue_free()
+
+
+func _update_boosts(delta: float) -> void:
+    for k in boosts.keys():
+        boosts[k] -= delta
+        if boosts[k] <= 0.0:
+            boosts.erase(k)
+    car.max_speed = base_speed * (1.5 if boosts.has("turbo") else 1.0)
+    magnet_range = 900.0 if boosts.has("magnet") else 220.0
+    hud.set_boosts(boosts)
 
 
 func _collect_coins(delta: float) -> void:
@@ -284,7 +343,7 @@ func _collect_coins(delta: float) -> void:
             effects.append(t)
             coins.erase(c)
             c.queue_free()
-        elif dist < 220.0:
+        elif dist < magnet_range:
             c.position += d / dist * 650.0 * delta
 
 

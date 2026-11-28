@@ -5,6 +5,7 @@ extends CanvasLayer
 const P = preload("res://scripts/paint.gd")
 const UI = preload("res://scripts/ui.gd")
 const JOYSTICK = preload("res://scripts/joystick.gd")
+const POWERUP = preload("res://scripts/powerup.gd")
 
 signal restart_pressed
 signal menu_pressed
@@ -22,6 +23,8 @@ var _pause_box: Panel
 var _end_box: Panel
 var _end_title: Label
 var _end_text: Label
+var _boost_view: Control
+var _boosts: Dictionary = {}
 
 
 func _ready() -> void:
@@ -77,6 +80,14 @@ func _ready() -> void:
     heart.draw.connect(_draw_heart.bind(heart))
     root.add_child(heart)
 
+    # Aktive Power-ups (unter der Panzerung)
+    _boost_view = Control.new()
+    _boost_view.position = Vector2(0, 256)
+    _boost_view.size = Vector2(720, 90)
+    _boost_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _boost_view.draw.connect(_draw_boosts)
+    root.add_child(_boost_view)
+
     # Pause-Fenster
     _pause_box = UI.panel(root, Rect2(110, 430, 500, 420), 36)
     _pause_box.visible = false
@@ -108,6 +119,32 @@ func set_values(money: int, wave: int, time_left: float, armor: float, armor_max
     _armor_label.text = "PANZERUNG %d / %d" % [int(ceil(maxf(armor, 0.0))), int(armor_max)]
     var low: bool = armor < armor_max * 0.3
     _armor_fill.bg_color = Color("ff5a3a") if low else Color("5fd35a")
+
+
+func set_boosts(b: Dictionary) -> void:
+    _boosts = b
+    _boost_view.queue_redraw()
+
+
+func _draw_boosts() -> void:
+    var keys: Array = _boosts.keys()
+    if keys.is_empty():
+        return
+    var w: float = 170.0
+    var x: float = 360.0 - (w * keys.size() + 14.0 * (keys.size() - 1)) * 0.5
+    var font: Font = ThemeDB.fallback_font
+    for k in keys:
+        var rest: float = _boosts[k]
+        var total: float = POWERUP.DURATION[k]
+        P.box(_boost_view, Rect2(x, 8, w, 64), UI.DARK, 32, UI.INK, 4)
+        POWERUP.draw_icon(_boost_view, k, Vector2(x + 34, 40), 0.72)
+        var txt := "%ds" % int(ceil(rest))
+        _boost_view.draw_string_outline(font, Vector2(x + 66, 54), txt, HORIZONTAL_ALIGNMENT_CENTER, 90, 36, 8, UI.INK)
+        _boost_view.draw_string(font, Vector2(x + 66, 54), txt, HORIZONTAL_ALIGNMENT_CENTER, 90, 36, Color.WHITE)
+        # Restzeit-Balken
+        var frac: float = clampf(rest / total, 0.0, 1.0) if total > 0.0 else 0.0
+        _boost_view.draw_rect(Rect2(x + 22, 76, (w - 44) * frac, 8), POWERUP.COLORS[k])
+        x += w + 14.0
 
 
 func show_pause(on: bool) -> void:

@@ -100,5 +100,6 @@ func _draw() -> void:
             P.circle(self, Vector2(-23, 14), 3, Color("a31d1d"))
         Kind.TEXT:
             var font: Font = ThemeDB.fallback_font
-            draw_string_outline(font, Vector2(-60, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 120, 34, 10, Color("3a2a1a"))
-            draw_string(font, Vector2(-60, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 120, 34, color)
+            var size: int = 34 if text.length() < 6 else 44
+            draw_string_outline(font, Vector2(-250, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 500, size, 10, Color("3a2a1a"))
+            draw_string(font, Vector2(-250, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 500, size, color)
