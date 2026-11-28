@@ -121,7 +121,7 @@ func _process(delta: float) -> void:
         _perf_t += delta
         _perf_frames += 1
         if _perf_t >= 5.0:
-            print("PERF fps=%.1f objekte=%d zombies=%d" % [_perf_frames / _perf_t, Performance.get_monitor(Performance.OBJECT_NODE_COUNT), zombies.size()])
+            print("PERF fps=%.1f skript_ms=%.2f objekte=%d zombies=%d" % [_perf_frames / _perf_t, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.OBJECT_NODE_COUNT), zombies.size()])
             _perf_t = 0.0
             _perf_frames = 0
     if state == State.PAUSED:
