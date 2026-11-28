@@ -17,6 +17,7 @@ const POWERUP = preload("res://scripts/powerup.gd")
 const ARENA := Rect2(0, 0, 4400, 6400)
 const ROUND_TIME := 60.0
 const MAX_ZOMBIES := 70
+const CELL := 120.0              # Rastergröße für das Zombie-Gedränge
 
 enum State { PLAY, PAUSED, CHOICE, OVER }
 
@@ -237,17 +238,36 @@ func _spawn_zombie(elapsed: float) -> void:
 
 func _move_zombies(delta: float) -> void:
     var car_speed: float = car.velocity.length()
+    # Zombies in ein Raster einsortieren: So muss jeder Zombie nur seine
+    # direkten Nachbarn prüfen statt alle anderen (viel schneller).
+    var grid: Dictionary = {}
+    for z in zombies:
+        var key := Vector2i(int(z.position.x / CELL), int(z.position.y / CELL))
+        if grid.has(key):
+            grid[key].append(z)
+        else:
+            grid[key] = [z]
     for z in zombies.duplicate():
         # Zombies schubsen sich gegenseitig weg, damit sie nicht übereinander stehen
         var push := Vector2.ZERO
-        for o in zombies:
-            if o == z:
-                continue
-            var d: Vector2 = z.position - o.position
-            var min_d: float = z.radius + o.radius
-            var dl: float = d.length()
-            if dl < min_d and dl > 0.01:
-                push += d / dl * (min_d - dl) * 5.0
+        var zp: Vector2 = z.position
+        var zr: float = z.radius
+        var cx: int = int(zp.x / CELL)
+        var cy: int = int(zp.y / CELL)
+        for gx in range(cx - 1, cx + 2):
+            for gy in range(cy - 1, cy + 2):
+                var cell = grid.get(Vector2i(gx, gy))
+                if cell == null:
+                    continue
+                for o in cell:
+                    if o == z:
+                        continue
+                    var d: Vector2 = zp - o.position
+                    var min_d: float = zr + o.radius
+                    var dl2: float = d.length_squared()
+                    if dl2 < min_d * min_d and dl2 > 0.0001:
+                        var dl: float = sqrt(dl2)
+                        push += d / dl * (min_d - dl) * 5.0
         z.step(car.position, delta, push)
 
         var to_car: Vector2 = car.position - z.position
