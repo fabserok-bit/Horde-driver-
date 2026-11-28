@@ -1,13 +1,13 @@
 extends Node2D
 ## Der Wüstenboden mit Deko. Wird einmal gezeichnet.
-## obstacles: feste Hindernisse (Autowracks), an denen das Auto abprallt.
+## obstacles: feste Hindernisse (zurzeit keine, damit nichts das Auto stoppt).
 ## Kleine Gegenstände (Fässer, Reifen, Kakteen, Knochen) sind eigene Objekte
 ## (prop.gd), die man umfahren kann. spawn_props() legt sie an.
 
 const P = preload("res://scripts/paint.gd")
 const PROP = preload("res://scripts/prop.gd")
 
-var arena: Rect2 = Rect2(0, 0, 1800, 2600)
+var arena: Rect2 = Rect2(0, 0, 4400, 6400)
 var obstacles: Array = []
 var _props: Array = []        # fest gezeichnet (Wracks)
 var loose_props: Array = []   # umfahrbar
@@ -19,18 +19,15 @@ func _ready() -> void:
     rng.seed = 4711
     var safe_center: Vector2 = arena.get_center()
     var kinds := ["barrel", "barrels", "tire", "cactus", "wreck", "bone", "bone", "cactus"]
-    for i in 46:
+    var count: int = int(arena.get_area() / 100000.0)
+    for i in count:
         var p := Vector2(rng.randf_range(arena.position.x + 120, arena.end.x - 120),
             rng.randf_range(arena.position.y + 120, arena.end.y - 120))
         if p.distance_to(safe_center) < 260:
             continue
         var k: String = kinds[rng.randi() % kinds.size()]
         var ang: float = rng.randf() * TAU
-        if k == "wreck":
-            _props.append([k, p, ang])
-            obstacles.append([p, 70.0])
-        else:
-            loose_props.append([k, p, ang])
+        loose_props.append([k, p, ang])
 
 
 ## Legt die umfahrbaren Gegenstände als eigene Objekte unter parent an.
@@ -52,22 +49,27 @@ func _draw() -> void:
     draw_rect(arena.grow(1400), Color("c4955a"))
     draw_rect(arena, Color("e6bd72"))
     # Sandflecken
-    for i in 160:
+    var patches: int = int(arena.get_area() / 30000.0)
+    for i in patches:
         var p := Vector2(rng.randf_range(arena.position.x, arena.end.x), rng.randf_range(arena.position.y, arena.end.y))
         var col := Color("d9ab5e") if rng.randf() > 0.5 else Color("efcb86")
         col.a = 0.7
         P.ellipse(self, p, rng.randf_range(50, 140), rng.randf_range(25, 65), col)
-    # Alte Straße quer durch die Wüste
-    var road := PackedVector2Array()
-    for i in 21:
-        var x: float = arena.position.x - 100 + (arena.size.x + 200) * float(i) / 20.0
-        road.append(Vector2(x, arena.position.y + 700 + sin(float(i) * 0.5) * 120))
-    draw_polyline(road, Color(0.69, 0.54, 0.32, 0.55), 130, true)
-    for i in 20:
-        if i % 2 == 0:
-            draw_line(road[i], road[i + 1], Color(0.95, 0.89, 0.69, 0.7), 7, true)
+    # Alte Straßen quer durch die Wüste
+    for frac in [0.18, 0.5, 0.82]:
+        var road := PackedVector2Array()
+        var base_y: float = arena.position.y + arena.size.y * frac
+        var phase: float = rng.randf() * TAU
+        for i in 41:
+            var x: float = arena.position.x - 100 + (arena.size.x + 200) * float(i) / 40.0
+            road.append(Vector2(x, base_y + sin(float(i) * 0.35 + phase) * 160))
+        draw_polyline(road, Color(0.69, 0.54, 0.32, 0.55), 130, true)
+        for i in 40:
+            if i % 2 == 0:
+                draw_line(road[i], road[i + 1], Color(0.95, 0.89, 0.69, 0.7), 7, true)
     # Risse im Boden
-    for i in 50:
+    var cracks: int = int(arena.get_area() / 90000.0)
+    for i in cracks:
         var p := Vector2(rng.randf_range(arena.position.x, arena.end.x), rng.randf_range(arena.position.y, arena.end.y))
         var crack := PackedVector2Array([p])
         for j in 3:

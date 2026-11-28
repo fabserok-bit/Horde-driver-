@@ -1,6 +1,7 @@
 extends Node2D
 ## Ein kleiner Gegenstand in der Wüste (Fass, Reifenstapel, Kaktus, Knochen).
-## Das Auto kann ihn umfahren: er fliegt weg, das Auto wird dabei kurz langsamer.
+## Das Auto kann ihn umfahren: er fliegt weg, das Auto wird dabei etwas langsamer,
+## bleibt aber nie stehen. Autowracks sind schwer und rutschen nur ein Stück.
 ## Fliegende Gegenstände erwischen auch Zombies.
 
 const P = preload("res://scripts/paint.gd")
@@ -11,6 +12,7 @@ var slowdown: float = 0.6     # so viel Tempo behält das Auto beim Aufprall
 var vel: Vector2 = Vector2.ZERO
 var spin: float = 0.0
 var cooldown: float = 0.0
+var weight: float = 1.0      # schwere Dinge fliegen weniger weit
 
 
 func setup(k: String, ang: float) -> void:
@@ -19,16 +21,20 @@ func setup(k: String, ang: float) -> void:
     match kind:
         "barrel":
             radius = 26.0
-            slowdown = 0.55
+            slowdown = 0.8
         "barrels":
             radius = 42.0
-            slowdown = 0.45
+            slowdown = 0.72
         "tire":
             radius = 34.0
-            slowdown = 0.6
+            slowdown = 0.8
         "cactus":
             radius = 34.0
-            slowdown = 0.5
+            slowdown = 0.75
+        "wreck":
+            radius = 60.0
+            slowdown = 0.65
+            weight = 3.0
         "bone":
             radius = 16.0
             slowdown = 0.95
@@ -41,10 +47,10 @@ func is_flying() -> bool:
 ## Wird vom Auto angestoßen. Gibt zurück, wie viel Tempo das Auto behält.
 func knock(car_vel: Vector2, away: Vector2) -> float:
     cooldown = 0.35
-    var power: float = car_vel.length() * 1.4 + 160.0
+    var power: float = (car_vel.length() * 1.4 + 160.0) / weight
     var side := Vector2(-away.y, away.x) * randf_range(-0.4, 0.4)
     vel = (away + side).normalized() * power
-    spin = randf_range(-9.0, 9.0)
+    spin = randf_range(-9.0, 9.0) / weight
     return slowdown
 
 
@@ -81,3 +87,5 @@ func _draw() -> void:
             P.cactus(self, Vector2.ZERO, 1.8)
         "bone":
             P.bone(self, Vector2.ZERO, 0.0)
+        "wreck":
+            P.wreck(self, Vector2.ZERO, 0.0)

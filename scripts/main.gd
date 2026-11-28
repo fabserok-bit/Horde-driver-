@@ -8,8 +8,9 @@ const FX = preload("res://scripts/effects.gd")
 const GROUND = preload("res://scripts/ground.gd")
 const HUD = preload("res://scripts/hud.gd")
 const SAVE = preload("res://scripts/save.gd")
+const TRACKS = preload("res://scripts/tracks.gd")
 
-const ARENA := Rect2(0, 0, 1800, 2600)
+const ARENA := Rect2(0, 0, 4400, 6400)
 const ROUND_TIME := 60.0
 const MAX_ZOMBIES := 70
 
@@ -39,6 +40,7 @@ var zombies: Array = []
 var effects: Array = []
 var coins: Array = []
 var props: Array = []
+var tracks
 
 
 func _ready() -> void:
@@ -46,6 +48,8 @@ func _ready() -> void:
     ground = GROUND.new()
     ground.arena = ARENA
     add_child(ground)
+    tracks = TRACKS.new()
+    add_child(tracks)
     decals = Node2D.new()
     add_child(decals)
     actors = Node2D.new()
@@ -104,6 +108,9 @@ func _process(delta: float) -> void:
         stick = Vector2.from_angle(elapsed * 0.6) * 0.8
     car.drive(stick, delta)
     _keep_car_inside()
+    if car.velocity.length() > 30.0:
+        var w: Array = car.rear_wheels()
+        tracks.add(w[0], w[1])
 
     # Neue Zombies kommen immer schneller
     spawn_acc += delta
@@ -193,13 +200,17 @@ func _move_zombies(delta: float) -> void:
         if dist < reach:
             if dist > 0.01:
                 z.position -= to_car / dist * (reach - dist) * 0.5
-            if car_speed > 160.0:
-                # Mit Tempo reinfahren: die Stacheln machen Schaden
-                if z.hit(car_speed * 0.6 * delta):
+            # Steht der Zombie vor dem Auto? (vorne = Stachel-Stoßstange)
+            var forward: Vector2 = Vector2.UP.rotated(car.rotation)
+            var frontal: bool = dist > 0.01 and forward.dot(-to_car / dist) > 0.45
+            if frontal and car_speed > 90.0:
+                # Frontal überfahren: kein Schaden fürs Auto, die Stacheln erledigen den Zombie
+                if z.hit(maxf(car_speed, 200.0) * 0.8 * delta):
                     _kill(z)
                     car.add_blood(0.1 if z.big else 0.06)
                     continue
-            car.armor -= z.contact_dps * delta
+            else:
+                car.armor -= z.contact_dps * delta
 
 
 func _shoot(delta: float) -> void:

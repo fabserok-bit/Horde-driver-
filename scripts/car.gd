@@ -38,7 +38,7 @@ func add_blood(amount: float = 0.06) -> void:
 func bump(keep: float) -> void:
     velocity *= keep
     if keep < 0.9:
-        slow_t = 0.6
+        slow_t = 0.4
 
 
 ## stick: Richtung vom Daumen-Joystick (Länge 0 bis 1)
@@ -46,7 +46,7 @@ func drive(stick: Vector2, delta: float) -> void:
     var top: float = max_speed
     if slow_t > 0.0:
         slow_t -= delta
-        top *= 0.5
+        top *= 0.75
     if stick.length() > 0.12:
         var target_angle: float = stick.angle() + PI / 2.0
         rotation = lerp_angle(rotation, target_angle, clampf(turn_speed * delta, 0.0, 1.0))
@@ -56,6 +56,11 @@ func drive(stick: Vector2, delta: float) -> void:
     else:
         velocity = velocity.lerp(Vector2.ZERO, clampf(2.5 * delta, 0.0, 1.0))
     position += velocity * delta
+
+
+## Weltpositionen der beiden Hinterräder (für Reifenspuren)
+func rear_wheels() -> Array:
+    return [to_global(Vector2(-38, 42)), to_global(Vector2(38, 42))]
 
 
 func muzzle_position() -> Vector2:
