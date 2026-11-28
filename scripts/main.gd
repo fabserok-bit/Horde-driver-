@@ -8,6 +8,7 @@ const FX = preload("res://scripts/effects.gd")
 const GROUND = preload("res://scripts/ground.gd")
 const HUD = preload("res://scripts/hud.gd")
 const SAVE = preload("res://scripts/save.gd")
+const UPG = preload("res://scripts/upgrades.gd")
 const UI_ORANGE := Color("f07c22")
 const UI_GREY := Color("6c757e")
 const TRACKS = preload("res://scripts/tracks.gd")
@@ -73,6 +74,13 @@ func _ready() -> void:
     car = CAR.new()
     car.position = ARENA.get_center()
     actors.add_child(car)
+    # Werte aus der Garage übernehmen
+    wave = SAVE.current_wave()
+    car.armor_max = UPG.value("armor")
+    car.armor = car.armor_max
+    car.max_speed = UPG.value("speed")
+    damage = UPG.value("damage")
+    fire_rate = UPG.value("rate")
     base_speed = car.max_speed
 
     var cam := Camera2D.new()
@@ -144,7 +152,7 @@ func _process(delta: float) -> void:
 
     # Neue Zombies kommen immer schneller
     spawn_acc += delta
-    var interval: float = lerpf(1.0, 0.3, elapsed / round_time) / difficulty
+    var interval: float = lerpf(1.0, 0.3, elapsed / round_time) / difficulty / (1.0 + 0.08 * float(wave - 1))
     while spawn_acc >= interval:
         spawn_acc -= interval
         if zombies.size() < MAX_ZOMBIES:
@@ -200,6 +208,11 @@ func _spawn_zombie(elapsed: float) -> void:
     var z = ZOMBIE.new()
     var big: bool = (risk or elapsed > 12.0) and randf() < (0.25 if risk else 0.15)
     z.setup(big)
+    # Spätere Wellen: Zombies halten mehr aus und sind etwas schneller
+    var w: float = float(wave - 1)
+    z.hp *= 1.0 + 0.3 * w
+    z.speed *= minf(1.0 + 0.04 * w, 1.5)
+    z.contact_dps *= 1.0 + 0.1 * w
     if risk:
         z.speed *= 1.25
         z.contact_dps *= 1.3
@@ -300,7 +313,7 @@ func _kill(z) -> void:
     decals.add_child(splat)
     effects.append(splat)
     for i in z.coins:
-        var c = FX.new().as_coin(z.position + Vector2(randf_range(-30, 30), randf_range(-30, 30)), 10)
+        var c = FX.new().as_coin(z.position + Vector2(randf_range(-30, 30), randf_range(-30, 30)), coin_value())
         decals.add_child(c)
         coins.append(c)
     # Große Zombies lassen oft ein Power-up fallen
@@ -374,31 +387,30 @@ func _end(won: bool) -> void:
     if won and not risk:
         # Welle geschafft: kassieren oder alles riskieren?
         state = State.CHOICE
-        hud.show_dialog("WELLE GESCHAFFT!",
+        hud.show_dialog("WELLE %d GESCHAFFT!" % wave,
             "Du hast %s Münzen.\nNoch 60 Sekunden überleben (schwerer!) und alles VERDREIFACHEN? Wenn dein Auto zerstört wird, ist alles weg." % HUD.fmt(earned),
             [["RISIKO: ×3 = %s" % HUD.fmt(earned * 3), Color("d63a2a"), _start_risk],
-             ["KASSIEREN: %s" % HUD.fmt(earned), Color("3fbf4f"), _cash_out.bind(earned, "GELD KASSIERT!")]])
+             ["KASSIEREN: %s" % HUD.fmt(earned), Color("3fbf4f"), _cash_out.bind(earned, "GELD KASSIERT!", true)]])
         return
 
     state = State.OVER
     if won and risk:
-        _cash_out(earned * 3, "VERDREIFACHT!")
+        _cash_out(earned * 3, "VERDREIFACHT!", true)
     elif risk:
         hud.show_dialog("ALLES VERLOREN!",
             "Dein Auto wurde in der Risiko-Runde zerstört.\nSchau ein Video und hol dir deine %s Münzen zurück." % HUD.fmt(secured),
             [["VIDEO: %s ZURÜCK" % HUD.fmt(secured), Color("7c5cff"), _watch_ad_refund],
-             ["NOCHMAL (OHNE MÜNZEN)", UI_ORANGE, _on_restart],
+             ["GARAGE (OHNE MÜNZEN)", UI_ORANGE, _on_garage],
              ["HAUPTMENÜ", UI_GREY, _on_menu]])
         SAVE.record_round(0, 1)
     else:
-        _cash_out(earned, "AUTO ZERSTÖRT!")
+        _cash_out(earned, "AUTO ZERSTÖRT!", false)
 
 
 func _start_risk() -> void:
     secured = earned
     risk = true
     difficulty = 1.6
-    wave = 2
     hud.wave_title = "RISIKO ×3"
     time_left = round_time
     spawn_acc = 0.0
@@ -411,19 +423,24 @@ func _start_risk() -> void:
 
 
 ## Münzen gutschreiben und das Ergebnis zeigen.
-func _cash_out(amount: int, title: String) -> void:
+func _cash_out(amount: int, title: String, completed: bool) -> void:
     state = State.OVER
     SAVE.add_coins(amount)
+    if completed:
+        SAVE.set_wave(wave + 1)
     var new_best: bool = SAVE.record_round(amount, wave)
     var text := "+%s Münzen\nDu hast jetzt %s Münzen." % [HUD.fmt(amount), HUD.fmt(SAVE.total_coins())]
     if new_best:
         text += "\nNEUER BESTWERT!"
-    hud.show_dialog(title, text, [["NOCHMAL", UI_ORANGE, _on_restart], ["HAUPTMENÜ", UI_GREY, _on_menu]])
+    if completed:
+        text += "\nAls Nächstes: Welle %d" % (wave + 1)
+    hud.show_dialog(title, text, [["GARAGE", UI_ORANGE, _on_garage],
+        ["NOCHMAL", Color("3fbf4f"), _on_restart], ["HAUPTMENÜ", UI_GREY, _on_menu]])
 
 
 func _watch_ad_refund() -> void:
     hud.hide_dialog()
-    hud.play_rewarded_ad(_cash_out.bind(secured, "MÜNZEN ZURÜCK!"))
+    hud.play_rewarded_ad(_cash_out.bind(secured, "MÜNZEN ZURÜCK!", true))
 
 
 func _set_paused(on: bool) -> void:
@@ -443,7 +460,7 @@ func _notification(what: int) -> void:
         elif state == State.PAUSED:
             _set_paused(false)
         elif state == State.CHOICE:
-            _cash_out(earned, "GELD KASSIERT!")
+            _cash_out(earned, "GELD KASSIERT!", true)
         else:
             _on_menu()
     elif what == NOTIFICATION_APPLICATION_PAUSED:
@@ -452,6 +469,14 @@ func _notification(what: int) -> void:
 
 func _on_restart() -> void:
     get_tree().reload_current_scene()
+
+
+func coin_value() -> int:
+    return 10 + 3 * (wave - 1)
+
+
+func _on_garage() -> void:
+    get_tree().change_scene_to_file("res://garage.tscn")
 
 
 func _on_menu() -> void:

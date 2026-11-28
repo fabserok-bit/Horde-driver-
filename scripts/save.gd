@@ -41,3 +41,31 @@ static func add_coins(amount: int) -> void:
     var cfg := _cfg()
     cfg.set_value("bank", "coins", int(cfg.get_value("bank", "coins", 0)) + amount)
     cfg.save(PATH)
+
+
+static func get_val(section: String, key: String, default: Variant) -> Variant:
+    return _cfg().get_value(section, key, default)
+
+
+static func set_val(section: String, key: String, value: Variant) -> void:
+    var cfg := _cfg()
+    cfg.set_value(section, key, value)
+    cfg.save(PATH)
+
+
+## Aktuelle Welle (steigt, wenn eine Welle geschafft und kassiert wurde)
+static func current_wave() -> int:
+    return int(get_val("progress", "wave", 1))
+
+
+static func set_wave(w: int) -> void:
+    set_val("progress", "wave", w)
+
+
+## Münzen ausgeben. Gibt false zurück, wenn es nicht reicht.
+static func spend_coins(amount: int) -> bool:
+    var have: int = total_coins()
+    if have < amount:
+        return false
+    set_val("bank", "coins", have - amount)
+    return true

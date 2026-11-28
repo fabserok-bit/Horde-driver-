@@ -63,10 +63,10 @@ func _build_ui() -> void:
     UI.label(root, "Überlebe die Zombie-Wüste", 32, Color.WHITE, Rect2(0, 360, 720, 50), HORIZONTAL_ALIGNMENT_CENTER, 8)
 
     # Knöpfe
-    var play := UI.button(root, "SPIELEN", Rect2(130, 860, 460, 120), UI.ORANGE, 58)
+    var play := UI.button(root, "SPIELEN: WELLE %d" % SAVE.current_wave(), Rect2(110, 860, 500, 120), UI.ORANGE, 46)
     play.pressed.connect(func(): get_tree().change_scene_to_file("res://main.tscn"))
-    var garage := UI.button(root, "GARAGE (BALD)", Rect2(130, 1000, 460, 90), UI.GREY, 38)
-    garage.disabled = true
+    var garage := UI.button(root, "GARAGE", Rect2(130, 1000, 460, 90), Color("6c757e"), 40)
+    garage.pressed.connect(func(): get_tree().change_scene_to_file("res://garage.tscn"))
 
     # Bestwerte
     var best_c: int = SAVE.best_coins()
@@ -77,7 +77,7 @@ func _build_ui() -> void:
     UI.label(root, txt, 28, Color.WHITE, Rect2(0, 1120, 720, 50), HORIZONTAL_ALIGNMENT_CENTER, 8)
     var bank: String = preload("res://scripts/hud.gd").fmt(SAVE.total_coins())
     UI.label(root, "Deine Münzen: %s" % bank, 36, Color("ffd23f"), Rect2(0, 790, 720, 50), HORIZONTAL_ALIGNMENT_CENTER, 10)
-    UI.label(root, "v0.5", 22, Color(1, 1, 1, 0.7), Rect2(0, 1220, 700, 40), HORIZONTAL_ALIGNMENT_RIGHT, 6)
+    UI.label(root, "v0.6", 22, Color(1, 1, 1, 0.7), Rect2(0, 1220, 700, 40), HORIZONTAL_ALIGNMENT_RIGHT, 6)
 
 
 func _spawn_zombie() -> void:
